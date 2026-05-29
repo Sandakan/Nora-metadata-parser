@@ -2,16 +2,16 @@ import { File } from "node-taglib-sharp";
 import { Worker as NodeWorker } from "node:worker_threads";
 import { availableParallelism } from "node:os";
 
-const FOLDER_PATH = "/Users/sandakannipunajith/Downloads/Music";
-const OUTPUT_FILE = "./songs-metadata.json";
+export let FOLDER_PATH = "/Users/sandakannipunajith/Downloads/Music";
+export let OUTPUT_FILE = "./songs-metadata.json";
 // Automatically detects logical CPU cores (e.g., returns 12 on your 7600X, 4 on a low-end laptop)
 const SYSTEM_THREADS = availableParallelism?.() ?? 4;
 
 // Dynamically scale worker counts based on host hardware capabilities
-export const ARTWORK_WORKER_COUNT = Math.max(1, Math.floor(SYSTEM_THREADS / 2));
+export let ARTWORK_WORKER_COUNT = Math.max(1, Math.floor(SYSTEM_THREADS / 2));
 
 // Tighten queue capacity to clamp maximum memory allocation on low-RAM machines
-export const ARTWORK_MAX_PENDING_JOBS = Math.min(
+export let ARTWORK_MAX_PENDING_JOBS = Math.min(
   200,
   ARTWORK_WORKER_COUNT * 25,
 );
@@ -474,6 +474,8 @@ export function buildSongRecord(
 
 export async function parseLibraryMetadata(
   folderPath = FOLDER_PATH,
+  workerCount = ARTWORK_WORKER_COUNT,
+  maxPendingJobs = ARTWORK_MAX_PENDING_JOBS,
 ): Promise<LibraryMetadataResult> {
   const startedAt = performance.now();
   const songPaths = await collectAudioFiles(folderPath);
@@ -481,7 +483,7 @@ export async function parseLibraryMetadata(
   const failedFiles: Array<{ path: string; error: string }> = [];
   const artworkErrors: Array<{ path: string; error: string }> = [];
   const artworksFolder = createArtworksFolderPath();
-  const artworkWorkerPool = new ArtworkWorkerPool(ARTWORK_WORKER_COUNT);
+  const artworkWorkerPool = new ArtworkWorkerPool(workerCount, maxPendingJobs);
   const artworkJobs: Promise<void>[] = [];
   let songsWithArtwork = 0;
   let artworkFilesSaved = 0;
@@ -564,7 +566,7 @@ export async function parseLibraryMetadata(
 
   await Deno.mkdir(artworksFolder, { recursive: true });
   console.log(
-    `Starting scan of ${songPaths.length} files with ${ARTWORK_WORKER_COUNT} workers...`,
+    `Starting scan of ${songPaths.length} files with ${workerCount} workers...`,
   );
   logProgress(true);
 
@@ -647,24 +649,128 @@ export async function parseLibraryMetadata(
 export async function writeLibraryMetadata(
   folderPath = FOLDER_PATH,
   outputFile = OUTPUT_FILE,
+  workerCount = ARTWORK_WORKER_COUNT,
+  maxPendingJobs = ARTWORK_MAX_PENDING_JOBS,
 ): Promise<LibraryMetadataResult> {
-  const result = await parseLibraryMetadata(folderPath);
+  const result = await parseLibraryMetadata(folderPath, workerCount, maxPendingJobs);
   await Deno.writeTextFile(outputFile, JSON.stringify(result, null, 2));
 
   return result;
 }
 
 async function main(): Promise<void> {
-  const result = await writeLibraryMetadata();
+  const args = Deno.args;
+  let folder = FOLDER_PATH;
+  let outputFile = OUTPUT_FILE;
+  let workers = ARTWORK_WORKER_COUNT;
+  let jobs = ARTWORK_MAX_PENDING_JOBS;
+  let hasOptions = false;
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--help" || arg === "-h") {
+      console.log(`Nora Audio Metadata Parser CLI`);
+      console.log(`Usage:`);
+      console.log(`  deno run [permissions] main.ts [options]`);
+      console.log(`\nOptions:`);
+      console.log(`  -f, --folder <path>     Path to scan for audio files (default: "${FOLDER_PATH}")`);
+      console.log(`  -o, --output <path>     Path to output JSON file (default: "${OUTPUT_FILE}")`);
+      console.log(`  -w, --workers <count>   Number of concurrent artwork workers (default: ${ARTWORK_WORKER_COUNT})`);
+      console.log(`  -j, --jobs <capacity>   Maximum pending jobs queue size (default: ${ARTWORK_MAX_PENDING_JOBS})`);
+      Deno.exit(0);
+    }
+    if (arg === "--folder" || arg === "-f") {
+      const val = args[i + 1];
+      if (val && !val.startsWith("-")) {
+        folder = val;
+        i++;
+      }
+      hasOptions = true;
+    } else if (arg === "--output" || arg === "-o") {
+      const val = args[i + 1];
+      if (val && !val.startsWith("-")) {
+        outputFile = val;
+        i++;
+      }
+      hasOptions = true;
+    } else if (arg === "--workers" || arg === "-w") {
+      const val = args[i + 1];
+      if (val && !val.startsWith("-")) {
+        const parsed = parseInt(val, 10);
+        if (!isNaN(parsed)) workers = parsed;
+        i++;
+      }
+      hasOptions = true;
+    } else if (arg === "--jobs" || arg === "-j") {
+      const val = args[i + 1];
+      if (val && !val.startsWith("-")) {
+        const parsed = parseInt(val, 10);
+        if (!isNaN(parsed)) jobs = parsed;
+        i++;
+      }
+      hasOptions = true;
+    }
+  }
+
+  if (hasOptions) {
+    console.log("==========================================");
+    console.log("          CLI Configuration Active        ");
+    console.log("==========================================");
+    console.log(`Music Folder:       ${folder}`);
+    console.log(`Output File:        ${outputFile}`);
+    console.log(`Artwork Workers:    ${workers}`);
+    console.log(`Max Pending Jobs:   ${jobs}`);
+    console.log("==========================================\n");
+  } else {
+    console.log("==========================================");
+    console.log("   Interactive Metadata Parser CLI        ");
+    console.log("==========================================\n");
+
+    const folderInput = prompt(`Music Folder Path (default: ${folder}):`);
+    if (folderInput && folderInput.trim().length > 0) {
+      folder = folderInput.trim();
+    }
+
+    const outputInput = prompt(`Output JSON Path (default: ${outputFile}):`);
+    if (outputInput && outputInput.trim().length > 0) {
+      outputFile = outputInput.trim();
+    }
+
+    const workersInput = prompt(`Artwork Workers (default: ${workers}):`);
+    if (workersInput) {
+      const parsed = parseInt(workersInput, 10);
+      if (!isNaN(parsed)) workers = parsed;
+    }
+
+    const jobsInput = prompt(`Max Pending Jobs (default: ${jobs}):`);
+    if (jobsInput) {
+      const parsed = parseInt(jobsInput, 10);
+      if (!isNaN(parsed)) jobs = parsed;
+    }
+    
+    console.log("\nConfigured Values:");
+    console.log(`  Folder:  ${folder}`);
+    console.log(`  Output:  ${outputFile}`);
+    console.log(`  Workers: ${workers}`);
+    console.log(`  Jobs:    ${jobs}\n`);
+  }
+
+  // Update global exported let values so other code modules are in sync
+  FOLDER_PATH = folder;
+  OUTPUT_FILE = outputFile;
+  ARTWORK_WORKER_COUNT = workers;
+  ARTWORK_MAX_PENDING_JOBS = jobs;
+
+  const result = await writeLibraryMetadata(folder, outputFile, workers, jobs);
 
   console.log(
     `Processed ${result.songsFound} songs from ${result.filesScanned} files in ${
       result.durationMs.toFixed(2)
     } ms.`,
   );
-  console.log(`JSON written to ${OUTPUT_FILE}`);
-  console.log(`Artwork workers used: ${ARTWORK_WORKER_COUNT}`);
-  console.log(`Artwork queue capacity: ${ARTWORK_MAX_PENDING_JOBS}`);
+  console.log(`JSON written to ${outputFile}`);
+  console.log(`Artwork workers used: ${workers}`);
+  console.log(`Artwork queue capacity: ${jobs}`);
   console.log(`Artworks written to ${result.artworksFolder}`);
   console.log(
     `Saved ${result.artworkFilesSaved} artwork files for ${result.songsWithArtwork} songs.`,
