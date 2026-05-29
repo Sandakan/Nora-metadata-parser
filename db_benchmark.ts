@@ -125,6 +125,11 @@ async function runDatabaseBenchmark() {
   console.log("\n========================================================");
 }
 
-if (import.meta.main) {
+import { fileURLToPath } from "node:url";
+import fsSync from "node:fs";
+
+const isMain = process.argv[1] && fsSync.realpathSync(fileURLToPath(import.meta.url)) === fsSync.realpathSync(process.argv[1]);
+
+if (isMain) {
   await runDatabaseBenchmark();
 }

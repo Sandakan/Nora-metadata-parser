@@ -1,6 +1,7 @@
 import { File } from "node-taglib-sharp";
 import { Worker as NodeWorker } from "node:worker_threads";
 import { availableParallelism } from "node:os";
+import { promises as fs } from "node:fs";
 
 const FOLDER_PATH = "/Users/sandakannipunajith/Downloads/Music";
 const OUTPUT_FILE = "./songs-metadata.json";
@@ -101,18 +102,20 @@ export function isAudioFilePath(filePath: string): boolean {
 
 export async function collectAudioFiles(folderPath: string): Promise<string[]> {
   const audioFiles: string[] = [];
+  try {
+    const entries = await fs.readdir(folderPath, { withFileTypes: true });
 
-  for await (const entry of Deno.readDir(folderPath)) {
-    const entryPath = `${folderPath}/${entry.name}`;
+    for (const entry of entries) {
+      const entryPath = `${folderPath}/${entry.name}`;
 
-    if (entry.isDirectory) {
-      audioFiles.push(...await collectAudioFiles(entryPath));
-      continue;
+      if (entry.isDirectory()) {
+        audioFiles.push(...await collectAudioFiles(entryPath));
+      } else if (entry.isFile() && isAudioFilePath(entry.name)) {
+        audioFiles.push(entryPath);
+      }
     }
-
-    if (entry.isFile && isAudioFilePath(entry.name)) {
-      audioFiles.push(entryPath);
-    }
+  } catch {
+    // Return empty array on failure
   }
 
   return audioFiles;
@@ -303,9 +306,11 @@ class ArtworkWorkerPool {
     this.#maxPendingJobs = Math.max(workerCount, maxPendingJobs);
 
     for (let index = 0; index < workerCount; index += 1) {
-      const worker = new NodeWorker(
-        new URL("./artwork_worker.ts", import.meta.url),
+      const workerUrl = new URL(
+        import.meta.url.endsWith(".ts") ? "./artwork_worker.ts" : "./artwork_worker.js",
+        import.meta.url
       );
+      const worker = new NodeWorker(workerUrl);
 
       worker.on("message", (data: ArtworkWorkerResult) => {
         const pending = this.#pendingByWorker.get(worker);
@@ -562,7 +567,7 @@ export async function parseLibraryMetadata(
     logProgress();
   };
 
-  await Deno.mkdir(artworksFolder, { recursive: true });
+  await fs.mkdir(artworksFolder, { recursive: true });
   console.log(
     `Starting scan of ${songPaths.length} files with ${ARTWORK_WORKER_COUNT} workers...`,
   );
@@ -649,7 +654,7 @@ export async function writeLibraryMetadata(
   outputFile = OUTPUT_FILE,
 ): Promise<LibraryMetadataResult> {
   const result = await parseLibraryMetadata(folderPath);
-  await Deno.writeTextFile(outputFile, JSON.stringify(result, null, 2));
+  await fs.writeFile(outputFile, JSON.stringify(result, null, 2), "utf-8");
 
   return result;
 }
@@ -677,6 +682,11 @@ async function main(): Promise<void> {
   }
 }
 
-if (import.meta.main) {
+import { fileURLToPath } from "node:url";
+import fsSync from "node:fs";
+
+const isMain = process.argv[1] && fsSync.realpathSync(fileURLToPath(import.meta.url)) === fsSync.realpathSync(process.argv[1]);
+
+if (isMain) {
   await main();
 }

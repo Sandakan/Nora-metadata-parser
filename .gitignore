@@ -1,1 +1,5 @@
 artworks-*/
+node_modules
+.deno_cache
+dist
+songs-metadata.json

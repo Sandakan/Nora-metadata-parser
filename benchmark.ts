@@ -1,6 +1,7 @@
 import { File } from "node-taglib-sharp";
 import { checkReadAccess, SongMetadata, ParseSongError } from "./parseSong.ts";
 import { collectAudioFiles } from "./main.ts";
+import { promises as fs } from "node:fs";
 
 const FOLDER_PATH = "/Users/sandakannipunajith/Downloads/Music";
 const NUM_RUNS = 5;
@@ -87,11 +88,11 @@ async function parseSongParallel(songPaths: string[]) {
 
 async function createMockFiles(count: number): Promise<{ tempDir: string; filePaths: string[] }> {
   const tempDir = "./temp_benchmark_dir";
-  await Deno.mkdir(tempDir, { recursive: true });
+  await fs.mkdir(tempDir, { recursive: true });
   const filePaths = [];
   for (let i = 0; i < count; i++) {
     const path = `${tempDir}/mock_song_${i}.mp3`;
-    await Deno.writeTextFile(path, "mock file data");
+    await fs.writeFile(path, "mock file data", "utf-8");
     filePaths.push(path);
   }
   return { tempDir, filePaths };
@@ -142,7 +143,7 @@ async function runBenchmark() {
   // Cleanup if mocked
   if (isMocked && mockFolder) {
     try {
-      await Deno.remove(mockFolder, { recursive: true });
+      await fs.rm(mockFolder, { recursive: true, force: true });
     } catch {}
   }
 
@@ -170,6 +171,11 @@ async function runBenchmark() {
   console.log("========================================================\n");
 }
 
-if (import.meta.main) {
+import { fileURLToPath } from "node:url";
+import fsSync from "node:fs";
+
+const isMain = process.argv[1] && fsSync.realpathSync(fileURLToPath(import.meta.url)) === fsSync.realpathSync(process.argv[1]);
+
+if (isMain) {
   await runBenchmark();
 }

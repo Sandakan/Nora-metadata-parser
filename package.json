@@ -1,0 +1,24 @@
+{
+  "name": "optimized-metadata-parsing",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx main.ts",
+    "parse": "tsx parseSong.ts",
+    "benchmark": "tsx benchmark.ts",
+    "benchmark-db": "tsx db_benchmark.ts",
+    "test": "tsx --test *_test.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.2.14",
+    "drizzle-orm": "^0.30.10",
+    "node-taglib-sharp": "^6.0.3",
+    "sharp": "^0.34.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "tsx": "^4.7.1",
+    "typescript": "^5.3.3"
+  }
+}

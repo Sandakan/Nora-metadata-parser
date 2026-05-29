@@ -1,8 +1,11 @@
-import { assert, assertEquals } from "@std/assert";
+import test from "node:test";
+import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { insertSongs, getSongs } from "./db.ts";
 import { SongMetadata } from "./parseSong.ts";
+
+const assertEquals = (actual: any, expected: any, message?: string) => assert.deepEqual(actual, expected, message);
 
 /**
  * Helper to bootstrap an in-memory PGlite instance and run dynamic schema setup.
@@ -35,7 +38,7 @@ async function setupTestDb() {
   return { pglite, db };
 }
 
-Deno.test("DB Persistence - insertSongs and getSongs work correctly with PGlite", async () => {
+test("DB Persistence - insertSongs and getSongs work correctly with PGlite", async () => {
   const { pglite, db } = await setupTestDb();
 
   try {
@@ -87,7 +90,7 @@ Deno.test("DB Persistence - insertSongs and getSongs work correctly with PGlite"
   }
 });
 
-Deno.test("DB Persistence - insertSongs performs upsert on duplicate path conflict", async () => {
+test("DB Persistence - insertSongs performs upsert on duplicate path conflict", async () => {
   const { pglite, db } = await setupTestDb();
 
   try {
@@ -151,7 +154,7 @@ Deno.test("DB Persistence - insertSongs performs upsert on duplicate path confli
   }
 });
 
-Deno.test("DB Persistence - insertSongs handles empty arrays gracefully", async () => {
+test("DB Persistence - insertSongs handles empty arrays gracefully", async () => {
   const { pglite, db } = await setupTestDb();
 
   try {

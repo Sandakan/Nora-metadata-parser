@@ -56,22 +56,17 @@ export interface ParseSongResult {
   metrics: PerformanceMetrics;
 }
 
+import { promises as fs } from "node:fs";
+
 /**
  * Utility helper to check if read access is available for a file path.
- * It queries Deno permissions and attempts a stat call to verify readability.
+ * It attempts to access the file to verify readability.
  */
 export async function checkReadAccess(filePath: string): Promise<boolean> {
   try {
-    // Check Deno permission for reading this specific file path
-    const permission = await Deno.permissions.query({ name: "read", path: filePath });
-    if (permission.state === "denied") {
-      return false;
-    }
-    
-    // Attempt to open the file in read-only mode to verify actual read accessibility
-    const file = await Deno.open(filePath, { read: true });
-    file.close();
-    return true;
+    await fs.access(filePath, fs.constants.R_OK);
+    const stat = await fs.stat(filePath);
+    return stat.isFile();
   } catch {
     return false;
   }
@@ -192,7 +187,12 @@ export async function parseSong(songPaths: string[]): Promise<ParseSongResult> {
 }
 
 // Main execution block when file is run directly
-if (import.meta.main) {
+import { fileURLToPath } from "node:url";
+import fsSync from "node:fs";
+
+const isMain = process.argv[1] && fsSync.realpathSync(fileURLToPath(import.meta.url)) === fsSync.realpathSync(process.argv[1]);
+
+if (isMain) {
   const { collectAudioFiles } = await import("./main.ts");
   const FOLDER_PATH = "/Users/sandakannipunajith/Downloads/Music";
 

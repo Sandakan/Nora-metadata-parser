@@ -1,9 +1,14 @@
-import { assert, assertEquals, assertGreater } from "@std/assert";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { promises as fs } from "node:fs";
 import { checkReadAccess, parseSong } from "./parseSong.ts";
 
-Deno.test("checkReadAccess identifies existing and non-existing files", async () => {
+const assertEquals = (actual: any, expected: any, message?: string) => assert.deepEqual(actual, expected, message);
+const assertGreater = (actual: number, expected: number, message?: string) => assert.ok(actual > expected, message || `${actual} is not greater than ${expected}`);
+
+test("checkReadAccess identifies existing and non-existing files", async () => {
   const tempFile = "./temp_test_read_access_file.txt";
-  await Deno.writeTextFile(tempFile, "temp content");
+  await fs.writeFile(tempFile, "temp content", "utf-8");
   try {
     // Should return true for existing file
     const exists = await checkReadAccess(tempFile);
@@ -14,12 +19,12 @@ Deno.test("checkReadAccess identifies existing and non-existing files", async ()
     assertEquals(nonExistent, false, "Expected non-existing file to not be readable");
   } finally {
     try {
-      await Deno.remove(tempFile);
+      await fs.rm(tempFile, { force: true });
     } catch {}
   }
 });
 
-Deno.test("parseSong handles empty inputs and returns clear metrics", async () => {
+test("parseSong handles empty inputs and returns clear metrics", async () => {
   const result = await parseSong([]);
 
   assertEquals(result.songs, []);
@@ -33,7 +38,7 @@ Deno.test("parseSong handles empty inputs and returns clear metrics", async () =
   assertEquals(result.metrics.timings.metadataParseDurationMs, 0);
 });
 
-Deno.test("parseSong handles non-existent files at read_check stage", async () => {
+test("parseSong handles non-existent files at read_check stage", async () => {
   const fakePath = "./this_file_does_not_exist_at_all.mp3";
   const result = await parseSong([fakePath]);
 
@@ -52,9 +57,9 @@ Deno.test("parseSong handles non-existent files at read_check stage", async () =
   assertEquals(result.metrics.timings.metadataParseDurationMs, 0);
 });
 
-Deno.test("parseSong handles invalid audio files at metadata_parse stage", async () => {
+test("parseSong handles invalid audio files at metadata_parse stage", async () => {
   const tempFile = "./temp_test_invalid_audio.mp3";
-  await Deno.writeTextFile(tempFile, "not a real mp3 file contents");
+  await fs.writeFile(tempFile, "not a real mp3 file contents", "utf-8");
 
   try {
     const result = await parseSong([tempFile]);
@@ -73,18 +78,18 @@ Deno.test("parseSong handles invalid audio files at metadata_parse stage", async
     assertGreater(result.metrics.timings.metadataParseDurationMs, 0);
   } finally {
     try {
-      await Deno.remove(tempFile);
+      await fs.rm(tempFile, { force: true });
     } catch {}
   }
 });
 
-Deno.test("parseSong handles unreadable files gracefully", async () => {
+test("parseSong handles unreadable files gracefully", async () => {
   const tempFile = "./temp_test_unreadable.mp3";
-  await Deno.writeTextFile(tempFile, "unreadable test data");
+  await fs.writeFile(tempFile, "unreadable test data", "utf-8");
   
   try {
     // Revoke all permissions on Unix/macOS to simulate an unreadable file
-    await Deno.chmod(tempFile, 0o000);
+    await fs.chmod(tempFile, 0o000);
 
     const result = await parseSong([tempFile]);
 
@@ -99,22 +104,22 @@ Deno.test("parseSong handles unreadable files gracefully", async () => {
   } finally {
     try {
       // Restore permissions before deleting to clean up properly
-      await Deno.chmod(tempFile, 0o600);
-      await Deno.remove(tempFile);
+      await fs.chmod(tempFile, 0o600);
+      await fs.rm(tempFile, { force: true });
     } catch {}
   }
 });
 
-Deno.test("parseSong handles actively written / incomplete audio files safely", async () => {
+test("parseSong handles actively written / incomplete audio files safely", async () => {
   const tempFile = "./temp_test_incomplete_write.mp3";
   
-  // Open file with write and lock capability to simulate an active write lock
-  const fileWriter = await Deno.open(tempFile, { write: true, create: true });
+  // Open file with write capability
+  const fileHandle = await fs.open(tempFile, "w");
   
   try {
     // Write partial corrupted header representing an active incomplete write stream
-    const partialData = new TextEncoder().encode("ID3 incomplete audio data...");
-    await fileWriter.write(partialData);
+    const partialData = Buffer.from("ID3 incomplete audio data...");
+    await fileHandle.write(partialData);
 
     const result = await parseSong([tempFile]);
 
@@ -128,14 +133,14 @@ Deno.test("parseSong handles actively written / incomplete audio files safely", 
     assertEquals(result.metrics.parsedCount, 0);
     assertEquals(result.metrics.failedCount, 1);
   } finally {
-    fileWriter.close();
+    await fileHandle.close();
     try {
-      await Deno.remove(tempFile);
+      await fs.rm(tempFile, { force: true });
     } catch {}
   }
 });
 
-Deno.test("parseSong handles mixed inputs (valid songs + all edge cases) correctly without blocking", async () => {
+test("parseSong handles mixed inputs (valid songs + all edge cases) correctly without blocking", async () => {
   // Try to locate one real song from the Music folder for testing correct path handling
   let validSongPath = "";
   try {
@@ -150,12 +155,12 @@ Deno.test("parseSong handles mixed inputs (valid songs + all edge cases) correct
 
   // 1. Create unreadable file
   const unreadableFile = "./temp_mixed_unreadable.mp3";
-  await Deno.writeTextFile(unreadableFile, "unreadable");
-  await Deno.chmod(unreadableFile, 0o000);
+  await fs.writeFile(unreadableFile, "unreadable", "utf-8");
+  await fs.chmod(unreadableFile, 0o000);
 
   // 2. Create corrupted / written file
   const corruptedFile = "./temp_mixed_corrupted.mp3";
-  await Deno.writeTextFile(corruptedFile, "corrupted file contents");
+  await fs.writeFile(corruptedFile, "corrupted file contents", "utf-8");
 
   // 3. Define a non-existent file
   const nonExistentFile = "./temp_mixed_non_existent.mp3";
@@ -186,11 +191,11 @@ Deno.test("parseSong handles mixed inputs (valid songs + all edge cases) correct
     }
   } finally {
     try {
-      await Deno.chmod(unreadableFile, 0o600);
-      await Deno.remove(unreadableFile);
+      await fs.chmod(unreadableFile, 0o600);
+      await fs.rm(unreadableFile, { force: true });
     } catch {}
     try {
-      await Deno.remove(corruptedFile);
+      await fs.rm(corruptedFile, { force: true });
     } catch {}
   }
 });
