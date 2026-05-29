@@ -658,7 +658,48 @@ export async function writeLibraryMetadata(
   return result;
 }
 
+/**
+ * Patch helper to relocate the embedded libvips dylib in a compiled Deno binary.
+ * Because the native `.node` file looks for the dylib relative to the parent of `/T/`,
+ * we dynamically copy the embedded dylib to the expected temp path.
+ */
+async function ensureVipsDylib(): Promise<void> {
+  const currentUrl = import.meta.url;
+  if (!currentUrl.includes("/deno-compile-")) {
+    return; // Not running in a compiled Deno binary
+  }
+
+  try {
+    const appDirUrl = new URL(".", currentUrl);
+    const appDirPath = appDirUrl.pathname;
+
+    // Source dylib file path inside the unpacked Deno compile folder
+    const srcDylib = `${appDirPath}node_modules/@img/sharp-libvips-darwin-arm64/lib/libvips-cpp.8.17.3.dylib`;
+
+    // Extract the base temp folder (parent of "T")
+    const tIndex = appDirPath.lastIndexOf("/T/deno-compile-");
+    if (tIndex === -1) return;
+
+    const baseTempDir = appDirPath.slice(0, tIndex);
+    const destDir = `${baseTempDir}/node_modules/@img/sharp-libvips-darwin-arm64/lib`;
+    const destDylib = `${destDir}/libvips-cpp.8.17.3.dylib`;
+
+    // Ensure the destination folder exists
+    await Deno.mkdir(destDir, { recursive: true });
+
+    // Copy the dylib to the destination
+    try {
+      await Deno.copyFile(srcDylib, destDylib);
+    } catch {
+      // Ignore if file already exists or already copied
+    }
+  } catch {
+    // Fail silently in production
+  }
+}
+
 async function main(): Promise<void> {
+  await ensureVipsDylib();
   const args = Deno.args;
   let folder = FOLDER_PATH;
   let outputFile = OUTPUT_FILE;

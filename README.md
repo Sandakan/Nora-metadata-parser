@@ -74,6 +74,23 @@ deno test --allow-read --allow-write --allow-env
 
 ---
 
+## 📦 Compiling to a Standalone Binary
+
+To package this tool into a single standalone executable, you **must include** the dynamic worker script (`artwork_worker.ts`) using Deno's `--include` compiler flag. Failing to specify this will cause a `Module not found` error when the binary attempts to launch background worker threads.
+
+### Compile Command
+Run the pre-configured Deno task:
+```bash
+deno task compile
+```
+
+Or run the underlying command directly:
+```bash
+deno compile --output dist/optimized-metadata-parsing --allow-read --allow-write --allow-env --allow-ffi --include artwork_worker.ts --include node_modules/@img/sharp-libvips-darwin-arm64/lib/libvips-cpp.8.17.3.dylib main.ts
+```
+
+---
+
 ## 📦 Tech Stack
 
 - **Runtime**: [Deno](https://deno.com)

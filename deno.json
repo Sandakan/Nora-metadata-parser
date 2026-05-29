@@ -3,7 +3,8 @@
     "dev": "deno run --watch --allow-read --allow-write --allow-env --allow-ffi main.ts",
     "parse": "deno run --allow-read --allow-write --allow-env --allow-ffi parseSong.ts",
     "benchmark": "deno run --allow-read --allow-write --allow-env --allow-ffi benchmark.ts",
-    "benchmark-db": "deno run --allow-read --allow-write --allow-env db_benchmark.ts"
+    "benchmark-db": "deno run --allow-read --allow-write --allow-env db_benchmark.ts",
+    "compile": "deno compile --output dist/optimized-metadata-parsing --allow-read --allow-write --allow-env --allow-ffi --include artwork_worker.ts --include node_modules/@img/sharp-libvips-darwin-arm64/lib/libvips-cpp.8.17.3.dylib main.ts"
   },
   "imports": {
     "@std/assert": "jsr:@std/assert@1",
